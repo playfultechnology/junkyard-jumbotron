@@ -24,8 +24,8 @@ GitHub Pages serves the files only. Quick join uses external PeerJS signaling; O
 
 ### 1. Connect
 
-* Choose **Create a wall** on the controller. A random 12-character room code is generated.
-* For easy joining, click **Enable quick join**. This loads PeerJS from jsDelivr and connects to the public PeerJS Cloud signaling service. On each display select **Join a wall**, enter the code, and join (or use the copied join link). The host sends a canvas video stream and control messages using WebRTC.
+* Choose **Create a wall** on the controller. Quick join starts automatically using PeerJS Cloud. Once the controller says **Ready to join**, share the five-character code or copy the join link.
+* On each display, open the link to connect automatically, or select **Join a wall** and enter the code. The host sends a canvas video stream and control messages using WebRTC. If signaling is unavailable, retry or use manual pairing.
 * For zero signaling-service mode, choose **Manual pairing** on the controller. Copy the offer JSON to a display's **Manual pairing** panel, generate an answer, copy the answer back, and click **Connect display** on the host. Repeat for each screen. You can exchange the JSON by whatever trusted means you already have; this app does not send it to any broker. Manual mode defaults to no ICE servers, suitable for peers with reachable local network addresses. In **Advanced ICE configuration**, you can provide your own STUN/TURN servers if needed. Both ends must configure their own ICE servers before pairing.
 * Once connected, select **Enter display / fullscreen** on each display. Check that each display has reported its dimensions on the controller before taking the photo. If the browser does not support fullscreen (including some mobile browsers), the display uses its actual visible viewport instead. Keep browser chrome and orientation stable.
 
