@@ -2,6 +2,10 @@
 
 A clean, independent, experimental re-implementation of the MIT Media Lab Junkyard Jumbotron interaction: join a collection of heterogeneous browser displays, photograph the physical arrangement, and use the recovered geometry to show one image or moving video across them. Inspired also by the more recent jyjt.video workflow. This project does not incorporate original project source code.
 
+## Mobile calibration update (0.1.1)
+
+The camera capture now uses a smaller processing image, releases the live camera before detection, and runs the detector in a dedicated Web Worker with progress, cancellation and a 25-second deadline. Unnecessary video rendering pauses during calibration. OpenCV is optional and disabled by default. If a photo has small markers, move closer while keeping all displays visible, or use manual corners.
+
 ## GitHub Pages deployment
 
 1. Copy the contents of this directory (including the empty `.nojekyll` file) into the root of your existing Git repository. Do not replace its `.git` directory. Keep `index.html` at the repository root. All application asset paths are relative and support GitHub Pages project URLs.
@@ -14,7 +18,7 @@ GitHub Pages serves the files only. Quick join uses external PeerJS signaling; O
 
 ## Quick start
 
-**Deploy:** upload `index.html`, `style.css`, `app.js`, `geometry.js`, `detector.js` and `render.js` to any static HTTPS hosting provider. Alternatively upload the generated **`jumbotron.html`** alone (no build step or local package dependencies). GitHub Pages, Cloudflare Pages, Netlify, or an existing HTTPS site are suitable. Open the same URL on every device. The controller and all displays must stay open.
+**Deploy:** upload `index.html`, `style.css`, `app.js`, `geometry.js`, `detection-client.js`, `detector-worker.js` and `render.js` to any static HTTPS hosting provider. Alternatively upload the generated **`jumbotron.html`** alone (no build step or local package dependencies). GitHub Pages, Cloudflare Pages, Netlify, or an existing HTTPS site are suitable. Open the same URL on every device. The controller and all displays must stay open.
 
 **Local development:** from this folder, run `python3 -m http.server 8000` (or `npm start`) and visit `http://localhost:8000` in a browser. This is only a static file server; none of the app logic executes on it. `http://192.168.x.x:8000` is generally not a secure context on other devices; deploy over HTTPS for camera and screen sharing. Opening the standalone file directly may work for some features, but browsers differ in file-origin permissions; HTTPS is recommended. No Node server, Python service, database, or install on display devices is required.
 
@@ -28,8 +32,8 @@ GitHub Pages serves the files only. Quick join uses external PeerJS signaling; O
 ### 2. Calibrate
 
 1. Choose **Show markers**. Arrange the screens flat, preferably on a common plane. The marker appears centered on a white screen; each display has a unique ID and a rotation-sensitive 8×8 fiducial.
-2. Photograph every screen at once, from a reasonably straight-on position. Use the controller's camera, or upload a picture taken on a separate camera. The controller performs all detection locally. The image is downscaled to a maximum edge of 1600 pixels for processing; make sure the markers are large enough in the photograph.
-3. The default detector loads OpenCV.js 4.10.0 and looks for quadrilateral contours using global and adaptive thresholding. It has an independent JavaScript fallback. Uncheck **Use OpenCV.js (internet)** before capturing/uploading to use only the local detector with no CDN request. Each marker is decoded with orientation bits and a 16-bit check value, then mapped to the reported normalized screen rectangle to infer the screen's four projected corners.
+2. Photograph every screen at once, from a reasonably straight-on position. Use the controller's camera, or upload a picture taken on a separate camera. The controller performs all detection locally. The image is downscaled to a maximum edge of 1200 pixels for processing; make sure the markers are large enough in the photograph.
+3. The default detector is the lightweight local JavaScript detector, running in a dedicated Web Worker. If markers are missed, optionally check **Try OpenCV.js if markers are missed (optional, internet)** and select Detect markers again. OpenCV.js 4.10.0 runs in the same isolated worker only if the local detector misses displays. The controller terminates a stuck worker after 25 seconds, retaining completed local results. Cancel detection or use manual corner selection at any time. Each marker is decoded with orientation bits and a 16-bit check value, then mapped to the reported normalized screen rectangle to infer the screen's four projected corners.
 4. Review the green outlines. If necessary, select a display in **Manual correction** and click its four actual visible screen corners in the display's native orientation, starting at its top-left and continuing clockwise. The device ID is written at the bottom-left of its marker screen. For a rotated device, its native top-left may not be the photograph's top-left. The correction replaces the inferred outline for that display. The controller supports a subset of detected displays, but omitted screens remain uncalibrated.
 5. Select **Apply calibration**, inspect the layout preview, then **Show content**. If any screen is moved or rotated, return to markers and recalibrate. Changes to viewport dimensions automatically invalidate that display's transform.
 
@@ -77,16 +81,17 @@ Quick join uses two PeerJS connections per display (reliable control and one-way
 | `index.html`, `style.css` | Responsive controller and receiver interface |
 | `app.js` | UI, session lifecycle, native and PeerJS connections, camera, source canvas |
 | `geometry.js` | Fiducial encoding/decoding, homography solver and screen extrapolation |
-| `detector.js` | OpenCV.js contour detection and offline fallback |
+| `detector.js` | Local-first detector and optional OpenCV.js contour detection |
 | `render.js` | GPU texture sampling using projective transforms |
-| `build.mjs`, `jumbotron.html` | Dependency-free standalone HTML build and generated output |
+| `detection-client.js`, `worker-entry.js`, `detector-worker.js` | Cancellable worker client, entry point and generated classic worker |
+| `build.mjs`, `jumbotron.html` | Dependency-free worker and standalone HTML build and generated output |
 | `tests/` | Geometry, detector and optional real-browser smoke tests |
 
 ## Tests and known limitations
 
-Run `npm test` with Node 18+ (no npm install). Four automated tests passed in the development environment: perspective transform/inverse, marker identity and all four rotations, extrapolation and gap preservation, and two synthetic perspective-distorted marker detections via the offline detector. JavaScript syntax checks passed. A Playwright smoke test is provided (`python3 tests/browser_smoke.py` after starting a server on localhost:8765). In the development environment, managed Chromium blocked all navigation to localhost, so the browser smoke test could not execute. **Actual WebRTC playback, OpenCV.js runtime integration, camera capture, PeerJS Cloud connectivity and cross-device browser behavior are not verified here.** Test with two devices before using for an installation.
+Run `npm run build` after editing sources, then `npm test` with Node 18+ (no npm install). The tests cover geometry, rotated markers, 1200px worker detection, preservation of local results if OpenCV fails, and worker cancellation/deadlines. A Playwright smoke test is provided (`python3 tests/browser_smoke.py` after starting a server on localhost:8765). Managed Chromium blocked navigation to localhost, so the browser smoke test could not execute. **Actual WebRTC playback, OpenCV.js runtime integration, camera capture, PeerJS Cloud connectivity and cross-device browser behavior are not verified here.** Test with two devices before using for an installation.
 
-* No custom backend is required, but quick join uses third-party signaling and STUN, and default detection loads third-party code. For a fully offline session, use manual pairing, disable OpenCV.js, and serve the assets locally or make them available beforehand. Offline browser-to-browser network reachability still matters. On restrictive Wi-Fi or across NATs, TURN may be required; the app provides no managed TURN service.
+* No custom backend is required, but quick join uses third-party signaling and STUN, and optional OpenCV detection loads third-party code. For a fully offline session, use manual pairing, disable OpenCV.js, and serve the assets locally or make them available beforehand. Offline browser-to-browser network reachability still matters. On restrictive Wi-Fi or across NATs, TURN may be required; the app provides no managed TURN service.
 * WebRTC delivers the same media source, but receiver jitter buffers, decoding and refresh timing differ. This prototype does not implement frame-locked playback, calibrated latency compensation, hardware genlock or audio distribution. Expect some visible temporal seams on fast motion.
 * Host upstream and encoder load grow with the number of connected devices. No SFU, multicast or adaptive tile stream is included. Large walls have not been benchmarked.
 * There is no account system, access approval, persistent session, or automatic reconnection for a failed media connection. Anyone who knows the room code can join. Use it only with trusted participants and avoid sharing sensitive screen content. PeerJS signaling/STUN may expose connection metadata; TURN relays traffic when configured. Media and control channels use WebRTC encryption. Local photo/file data is processed in the controller, not uploaded to an image-processing server. A selected local image/video is nevertheless intentionally streamed to connected displays. External CDN scripts execute in the page; for a controlled deployment, review and self-host the pinned dependencies or use offline mode.
